@@ -65,4 +65,4 @@ Total Bill: 97.50 BDT
 - Calorie limit warning for a "healthy" order
 
 ## Author
-[Your Name] · B.Sc. EEE, Ahsanullah University of Science and Technology (AUST)
+[Mysha Samiha Ava] · 1st year 1st semester . B.Sc. EEE, Ahsanullah University of Science and Technology (AUST)
