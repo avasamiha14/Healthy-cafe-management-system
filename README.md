@@ -2,7 +2,7 @@
 
 A console-based café ordering system in C++ that shows object-oriented programming: encapsulation, inheritance, polymorphism and file handling. It was built as an open-ended lab project at AUST (EEE).
 
-![Demo](docs/demo.png)
+<img width="655" alt="Console output of the Healthy Café system showing the menu and a receipt" src="https://github.com/user-attachments/assets/045ae1ce-b286-4563-874d-4941b279243c" />
 
 ## Features
 - Menu with prices (BDT) and calories
@@ -65,4 +65,4 @@ Total Bill: 97.50 BDT
 - Calorie limit warning for a "healthy" order
 
 ## Author
-[Mysha Samiha Ava] · 1st year 1st semester . B.Sc. EEE, Ahsanullah University of Science and Technology (AUST)
+[Mysha Samiha Ava] · B.Sc. EEE, Ahsanullah University of Science and Technology (AUST)
