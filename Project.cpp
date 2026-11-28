@@ -1,190 +1,246 @@
+// Healthy Cafe Management System
+// Console-based cafe ordering system demonstrating OOP in C++:
+// encapsulation, inheritance, polymorphism (virtual functions) and file I/O.
+
 #include <iostream>
-#include <vector>
+#include <iomanip>
 #include <fstream>
+#include <limits>
+#include <memory>
+#include <string>
+#include <vector>
 using namespace std;
 
-/// Class for a Menu Item
+const string ORDERS_FILE = "orders.txt";
+
+// Reads an integer safely: rejects letters and other invalid input.
+int readInt(const string& prompt)
+{
+    int value;
+    while (true)
+    {
+        cout << prompt;
+        if (cin >> value)
+        {
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            return value;
+        }
+        cout << "Please enter a number.\n";
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+    }
+}
+
+// ---------------- MenuItem ----------------
 class MenuItem
 {
-public:
+private:
     string name;
     double price;
     int calories;
-    MenuItem(string n, double p, int c)
-    {   name = n;
-        price = p;
-        calories = c;
-    }
+
+public:
+    MenuItem(const string& n, double p, int c) : name(n), price(p), calories(c) {}
+
+    string getName() const { return name; }
+    double getPrice() const { return price; }
+    int getCalories() const { return calories; }
 };
-/// Class for a Customer
+
+// ---------------- Customer (base class) ----------------
 class Customer
 {
-public:
+protected:
     string name;
-    bool isStudent;
-    Customer(string n, bool s)
-    {   name = n;
-        isStudent = s;
-    }
+
+public:
+    explicit Customer(const string& n) : name(n) {}
+    virtual ~Customer() = default;
+
+    string getName() const { return name; }
+
+    // Polymorphism: each customer type decides its own discount.
+    virtual double discountRate() const { return 0.0; }
+    virtual string type() const { return "Regular"; }
 };
-/// Class for an Order
+
+// ---------------- StudentCustomer (derived class) ----------------
+class StudentCustomer : public Customer
+{
+public:
+    explicit StudentCustomer(const string& n) : Customer(n) {}
+
+    double discountRate() const override { return 0.35; } // 35% off
+    string type() const override { return "Student (35% off)"; }
+};
+
+// ---------------- Order ----------------
 class Order
 {
-public:
-    Customer cust;
+private:
+    unique_ptr<Customer> cust;
     vector<MenuItem> items;
-    // Constructor, must use initialization list for class object
-    Order(Customer c) : cust(c) {}
-    void addItem(MenuItem m)
-    {
-        items.push_back(m);
-    }
-    //TOTAL BILL
-    double total()
+
+public:
+    explicit Order(unique_ptr<Customer> c) : cust(move(c)) {}
+
+    void addItem(const MenuItem& m) { items.push_back(m); }
+    bool isEmpty() const { return items.empty(); }
+
+    double subtotal() const
     {
         double sum = 0;
-        for (int i = 0; i < (int)items.size(); i++)
-        {
-            sum += items[i].price;
-        }
-        if (cust.isStudent)
-        {
-            sum *= 0.65; // 35% discount
-        }
+        for (const MenuItem& item : items)
+            sum += item.getPrice();
         return sum;
     }
-    //CALORIE CALCULATE
-    int totalCalories()
+
+    double total() const { return subtotal() * (1.0 - cust->discountRate()); }
+
+    int totalCalories() const
     {
         int sum = 0;
-        for (int i = 0; i < (int)items.size(); i++)
-        {
-            sum += items[i].calories;
-        }
+        for (const MenuItem& item : items)
+            sum += item.getCalories();
         return sum;
     }
-   //FOR RECIEPT
-    void printReceipt()
+
+    // One function writes the receipt to any output stream:
+    // the screen (cout) or a file (ofstream). No duplicated code.
+    void writeReceipt(ostream& out) const
     {
-        cout << "\n---- Receipt ----\n";
-        cout << "Name: " << cust.name << "\n";
-        cout << "Student: ";  //if student,then user can avail discount
-        if (cust.isStudent)
-        {
-            cout << "Yes (35% off)";
-        }
-        else
-        {
-            cout << "No";
-        }
-        cout << "\nItems: ";
-        for (int i = 0; i < (int)items.size(); i++)  //shows the items that user buys
-            cout << items[i].name << ", ";
-        cout << "\nTotal Calories: " << totalCalories() << "\n";
-        cout << "Total Bill: BDT" << total() << "\n";
-        cout << "Thank You For Your Co-operation." << endl;
+        out << fixed << setprecision(2);
+        out << "---- Receipt ----\n";
+        out << "Name: " << cust->getName() << "\n";
+        out << "Customer: " << cust->type() << "\n";
+        out << "Items:\n";
+        for (const MenuItem& item : items)
+            out << "  - " << left << setw(10) << item.getName()
+                << right << setw(8) << item.getPrice() << " BDT\n";
+        out << "Total Calories: " << totalCalories() << " kcal\n";
+        out << "Subtotal: " << subtotal() << " BDT\n";
+        out << "Total Bill: " << total() << " BDT\n";
+        out << "-----------------\n";
     }
-    //to save order
-    void saveOrder()
+
+    bool save(const string& filename) const
     {
-        ofstream f("orders.txt"); // open file
+        ofstream f(filename, ios::app); // append, so old orders are kept
         if (!f)
+            return false;
+        writeReceipt(f);
+        return true;
+    }
+};
+
+// ---------------- Cafe ----------------
+class Cafe
+{
+private:
+    vector<MenuItem> menu;
+
+    void showMenu() const
+    {
+        cout << "\n--- MENU ---\n" << fixed << setprecision(2);
+        for (size_t i = 0; i < menu.size(); i++)
+            cout << i + 1 << ". " << left << setw(10) << menu[i].getName()
+                 << right << setw(8) << menu[i].getPrice() << " BDT  "
+                 << menu[i].getCalories() << " kcal\n";
+    }
+
+    void placeOrder()
+    {
+        string name;
+        cout << "Enter your name: ";
+        getline(cin, name);
+
+        char s;
+        cout << "Are you a university student? (y/n): ";
+        cin >> s;
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+
+        unique_ptr<Customer> cust;
+        if (s == 'y' || s == 'Y')
+            cust = make_unique<StudentCustomer>(name);
+        else
+            cust = make_unique<Customer>(name);
+
+        Order order(move(cust));
+
+        int itemChoice;
+        do
         {
-            cout << "Error opening file!" << endl;
+            showMenu();
+            itemChoice = readInt("Choose item number (0 to finish): ");
+            if (itemChoice > 0 && itemChoice <= (int)menu.size())
+            {
+                order.addItem(menu[itemChoice - 1]);
+                cout << menu[itemChoice - 1].getName() << " added.\n";
+            }
+            else if (itemChoice != 0)
+                cout << "Invalid item, try again!\n";
+        } while (itemChoice != 0);
+
+        if (order.isEmpty())
+        {
+            cout << "No items selected. Order cancelled.\n";
             return;
         }
-        f << "Name: " << cust.name << "\n";
-        f << "Student: ";
-        if (cust.isStudent)
-        {
-            f << "Yes";
-        }
+
+        cout << "\n";
+        order.writeReceipt(cout);
+        if (order.save(ORDERS_FILE))
+            cout << "Order saved!\n";
         else
-        {
-            f << "No";
-        }
-        f << "\nItems: ";
-        for (int i = 0; i < (int)items.size(); i++)
-            f << items[i].name << ", ";
-        f << "\nTotal Calories: " << totalCalories() << "\n";
-        f << "Total Bill: BDT" << total() << "\n";
-        f << "----------------\n";
-        f.close();
+            cout << "Error: could not save the order.\n";
     }
-}; // end of Order class
+
+    void viewOrders() const
+    {
+        ifstream f(ORDERS_FILE);
+        if (!f)
+        {
+            cout << "No previous orders found.\n";
+            return;
+        }
+        cout << "\n---- Previous Orders ----\n";
+        string line;
+        while (getline(f, line))
+            cout << line << "\n";
+    }
+
+public:
+    Cafe()
+    {
+        menu.emplace_back("Burger", 90, 300);
+        menu.emplace_back("Pizza", 120, 500);
+        menu.emplace_back("Salad", 60, 150);
+        menu.emplace_back("Pasta", 40, 400);
+    }
+
+    void run()
+    {
+        cout << "WELCOME To Our Healthy Cafe!\n";
+        int choice;
+        do
+        {
+            cout << "\n1. Place New Order\n2. View Previous Orders\n0. Exit\n";
+            choice = readInt("Choose: ");
+            switch (choice)
+            {
+            case 1: placeOrder(); break;
+            case 2: viewOrders(); break;
+            case 0: break;
+            default: cout << "Invalid input, please select 1, 2 or 0!\n";
+            }
+        } while (choice != 0);
+        cout << "Thank You! Please Visit Us Again.\n";
+    }
+};
+
 int main()
 {
-    // Menu
-    vector<MenuItem> menu;
-    menu.push_back(MenuItem("Burger", 90, 300));
-    menu.push_back(MenuItem("Pizza", 120, 500));
-    menu.push_back(MenuItem("Salad", 60, 150));
-    menu.push_back(MenuItem("Pasta", 40, 400));
-    int choice;
-    do
-    {
-        cout << "WELCOME To Our Cafe" << endl; // you can make your choice by your own
-        cout << "What Are You Waiting For?" << endl;
-        cout << "\n1. Place New Order\n2. View Previous Orders\n0. Exit\nChoose: ";
-        cin >> choice;
-        cin.ignore();
-        if (choice == 1)
-        {
-            string name;
-            char s;
-            cout << "Enter your name: ";
-            getline(cin, name);
-            cout << "Are you a university student? (y/n): ";
-            cin >> s;
-            cin.ignore();
-            bool studentStatus = false;
-            if (s == 'y' || s == 'Y') //to solve the issue of upper-lower case
-            {
-                studentStatus = true;
-            }
-
-            Customer cust(name, studentStatus);
-            Order order(cust);
-
-            int itemChoice;
-            do
-            {
-                cout << "\n--- MENU ---\n";
-                for (int i = 0; i < (int)menu.size(); i++)
-                    cout << i + 1 << ". " << menu[i].name << " (BDT" << menu[i].price << ", " << menu[i].calories << " cal)\n";
-                cout << "Choose item number (0 to finish): ";
-                cin >> itemChoice;
-                cin.ignore();
-
-                if (itemChoice > 0 && itemChoice <= (int)menu.size())
-                    order.addItem(menu[itemChoice - 1]);
-                else if (itemChoice != 0)
-                    cout << "Invalid input, try again!\n";  //shows invalid input
-            }
-            while (itemChoice != 0);
-
-            order.printReceipt();
-            order.saveOrder();
-            cout << " Order saved!\n";
-        }
-        else if (choice == 2)
-        {
-            ifstream f("orders.txt");
-            if (!f)
-            {
-                cout << "No previous orders found.\n"; //if there is no prev record
-            }
-            else
-            {   string line;
-                cout << "\n---- Previous Orders ----\n";
-                while (getline(f, line))
-                    cout << line << "\n";
-                f.close();
-            }
-        }
-    }
-    while (choice != 0);
-    if (choice != 0 && choice != 1 && choice != 2)
-    {cout << "Invalid Input, Please select 1, 2, or 0!\n";}  //shows invalid input
-     cout << "Thank You! Please Visit Us Again.\n";}
-
+    Cafe cafe;
+    cafe.run();
+    return 0;
+}
